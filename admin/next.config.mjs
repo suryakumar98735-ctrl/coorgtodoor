@@ -1,4 +1,7 @@
-const BACKEND_URL = (process.env.BACKEND_API_URL || "http://localhost:3002").replace(/\/+$/, "");
+const DEFAULT_BACKEND_URL = process.env.VERCEL
+  ? "https://coorg-to-door-backend.vercel.app"
+  : "http://localhost:3002";
+const BACKEND_URL = (process.env.BACKEND_API_URL || DEFAULT_BACKEND_URL).replace(/\/+$/, "");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
