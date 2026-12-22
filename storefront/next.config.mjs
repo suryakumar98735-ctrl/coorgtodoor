@@ -3,6 +3,7 @@ const BACKEND_URL = (process.env.BACKEND_API_URL || "http://localhost:3002").rep
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  outputFileTracingRoot: process.cwd(),
   images: {
     unoptimized: true,
     remotePatterns: [
