@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { slugify } from "@/lib/utils";
 import { revalidateStorefront } from "@/lib/revalidate";
+import { isValidObjectId } from "@/lib/object-id";
 
 function handleAuthError(e: unknown) {
   const msg = (e as Error).message;
@@ -72,8 +73,8 @@ export async function PATCH(req: Request) {
   }
   try {
     const body = await req.json();
-    if (!body.id) {
-      return NextResponse.json({ error: "Category ID required." }, { status: 400 });
+    if (!body.id || !isValidObjectId(body.id)) {
+      return NextResponse.json({ error: "Valid category ID required." }, { status: 400 });
     }
 
     const existing = await prisma.category.findUnique({ where: { id: body.id } });
@@ -141,8 +142,8 @@ export async function DELETE(req: Request) {
     const id = searchParams.get("id");
     const reassignToId = searchParams.get("reassignToId");
 
-    if (!id) {
-      return NextResponse.json({ error: "Category ID required." }, { status: 400 });
+    if (!id || !isValidObjectId(id)) {
+      return NextResponse.json({ error: "Valid category ID required." }, { status: 400 });
     }
 
     const category = await prisma.category.findUnique({ where: { id } });
@@ -168,6 +169,13 @@ export async function DELETE(req: Request) {
         return NextResponse.json(
           { error: "Cannot reassign products to the same category being deleted." },
           { status: 400 }
+        );
+      }
+
+      if (!isValidObjectId(reassignToId)) {
+        return NextResponse.json(
+          { error: "Target reassignment category not found." },
+          { status: 404 }
         );
       }
 

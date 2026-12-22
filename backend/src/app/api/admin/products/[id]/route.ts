@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { calcDiscountPct, computeStockStatus } from "@/lib/utils";
 import { revalidateStorefront } from "@/lib/revalidate";
+import { isValidObjectId } from "@/lib/object-id";
 
 function handleAuthError(e: unknown) {
   const msg = (e as Error).message;
@@ -19,6 +20,7 @@ export async function GET(
     return handleAuthError(e);
   }
   const { id } = await context.params;
+  if (!isValidObjectId(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const product = await prisma.product.findUnique({
     where: { id },
     include: { category: true, images: { orderBy: { sortOrder: "asc" } }, variants: true },
@@ -39,6 +41,7 @@ export async function PATCH(
 
   try {
     const { id } = await context.params;
+    if (!isValidObjectId(id)) return NextResponse.json({ error: "Product not found" }, { status: 404 });
     const existing = await prisma.product.findUnique({
       where: { id },
       include: { category: { select: { slug: true } }, variants: true },
@@ -145,6 +148,7 @@ export async function DELETE(
     return handleAuthError(e);
   }
   const { id } = await context.params;
+  if (!isValidObjectId(id)) return NextResponse.json({ error: "Product not found" }, { status: 404 });
   const existing = await prisma.product.findUnique({
     where: { id },
     include: { category: { select: { slug: true } } },

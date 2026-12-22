@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isMongoDatabase } from "@/lib/object-id";
 
 export async function GET(req: Request) {
   try {
@@ -22,11 +23,14 @@ export async function GET(req: Request) {
       where.category = { slug: category };
     }
     if (q) {
+      const textFilter = isMongoDatabase()
+        ? { contains: q, mode: "insensitive" }
+        : { contains: q };
       where.OR = [
-        { name: { contains: q } },
-        { shortDesc: { contains: q } },
-        { description: { contains: q } },
-        { category: { name: { contains: q } } },
+        { name: textFilter },
+        { shortDesc: textFilter },
+        { description: textFilter },
+        { category: { name: textFilter } },
       ];
     }
     if (minPrice > 0 || maxPrice > 0) {

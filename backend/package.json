@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "next dev -p 3002",
     "build": "prisma generate && next build",
-    "build:vercel": "prisma generate --schema=prisma/schema.postgresql.prisma && next build",
+    "build:vercel": "prisma generate --schema=prisma/schema.mongodb.prisma && next build",
     "start": "next start -p 3002",
     "db:generate": "prisma generate",
+    "db:mongo:validate": "prisma validate --schema=prisma/schema.mongodb.prisma",
+    "db:mongo:push": "prisma db push --schema=prisma/schema.mongodb.prisma",
     "db:pg:validate": "prisma validate --schema=prisma/schema.postgresql.prisma",
     "db:pg:push": "prisma db push --schema=prisma/schema.postgresql.prisma",
     "db:pg:migrate": "prisma migrate deploy --schema=prisma/schema.postgresql.prisma",

@@ -8,7 +8,8 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL("/login?verified=invalid", req.url));
   }
 
-  const user = await prisma.user.findUnique({ where: { verificationToken: token } });
+  // Uses findFirst so nullable verificationToken works without @unique on MongoDB
+  const user = await prisma.user.findFirst({ where: { verificationToken: token } });
   if (!user) {
     return NextResponse.redirect(new URL("/login?verified=invalid", req.url));
   }
