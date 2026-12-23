@@ -25,12 +25,15 @@ export async function generateMetadata(): Promise<Metadata> {
   const description =
     settings.seo_description ||
     "Shop handpicked wild coffee, forest honey, spices, herbs and natural products directly from the forests of Coorg, delivered to your door.";
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://coorgtodoor.in";
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://www.coorgtodoor.com";
 
   return {
     title,
     description,
     metadataBase: new URL(baseUrl),
+    alternates: {
+      canonical: "./",
+    },
     openGraph: {
       title,
       description,

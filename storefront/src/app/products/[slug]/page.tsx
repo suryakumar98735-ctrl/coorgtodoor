@@ -1,8 +1,49 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 import { fetchBackend } from "@/lib/backend";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const data = await fetchBackend<{ product: any } | null>(
+    `/api/products/${encodeURIComponent(slug)}`,
+    null
+  );
+  if (!data?.product) {
+    return {
+      title: "Product Not Found | Coorg To Door",
+    };
+  }
+  const product = data.product;
+  const title = `${product.name} | Coorg To Door`;
+  const description =
+    product.shortDesc ||
+    (typeof product.description === "string"
+      ? product.description.slice(0, 155)
+      : `Buy ${product.name} online from Coorg To Door — authentic wild products from Kodagu.`);
+  const imageUrl = product.images?.[0]?.url;
+
+  return {
+    title,
+    description,
+    alternates: {
+      canonical: `/products/${slug}`,
+    },
+    openGraph: {
+      title,
+      description,
+      url: `/products/${slug}`,
+      type: "website",
+      images: imageUrl ? [{ url: imageUrl, alt: product.name }] : undefined,
+    },
+  };
+}
 
 export default async function ProductDetailPage({
   params,
