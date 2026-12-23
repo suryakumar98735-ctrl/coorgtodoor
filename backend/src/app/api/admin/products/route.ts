@@ -59,7 +59,25 @@ export async function POST(req: Request) {
     const discountPct = calcDiscountPct(d.regularPrice, d.salePrice);
     const stockStatus = computeStockStatus(d.stockQty, d.lowStockThreshold);
 
-    const imageUrls = (d.imageUrls || []).filter(Boolean);
+    const normalizedImages =
+      Array.isArray(d.images) && d.images.length > 0
+        ? d.images
+            .filter((img) => img.url?.trim())
+            .map((img, idx) => ({
+              url: img.url.trim(),
+              publicId: img.publicId?.trim() || null,
+              altText: d.name,
+              sortOrder: idx,
+            }))
+        : (d.imageUrls || [])
+            .filter(Boolean)
+            .map((url, idx) => ({
+              url: url.trim(),
+              publicId: null,
+              altText: d.name,
+              sortOrder: idx,
+            }));
+
     const created = await prisma.product.create({
       data: {
         name: d.name,
@@ -87,10 +105,7 @@ export async function POST(req: Request) {
         seoTitle: d.seoTitle || null,
         seoDescription: d.seoDescription || null,
         images: {
-          create:
-            imageUrls.length > 0
-              ? imageUrls.map((url, idx) => ({ url, altText: d.name, sortOrder: idx }))
-              : [],
+          create: normalizedImages,
         },
         variants: {
           create: [

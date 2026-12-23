@@ -3,6 +3,14 @@ import { NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { requireAdmin } from "@/lib/auth";
+import {
+  deleteFromCloudinary,
+  isCloudinaryConfigured,
+  isManagedPublicId,
+  resolveMediaFolder,
+  safeDeleteCloudinaryAsset,
+  uploadBufferToCloudinary,
+} from "@/lib/cloudinary";
 
 const ALLOWED_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -10,7 +18,6 @@ const ALLOWED_TYPES: Record<string, string> = {
   "image/webp": "webp",
   "image/gif": "gif",
 };
-const MAX_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 
 function hasValidMagicBytes(buf: Buffer, mime: string): boolean {
   if (buf.length < 12) return false;
@@ -20,36 +27,6 @@ function hasValidMagicBytes(buf: Buffer, mime: string): boolean {
   if (mime === "image/webp")
     return buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP";
   return false;
-}
-
-async function uploadToCloudinary(buffer: Buffer, mime: string): Promise<string> {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME!;
-  const apiKey = process.env.CLOUDINARY_API_KEY!;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET!;
-  const timestamp = Math.floor(Date.now() / 1000).toString();
-  const folder = "coorg-to-door";
-
-  const sigPayload = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
-  const signature = crypto.createHash("sha1").update(sigPayload).digest("hex");
-
-  const form = new FormData();
-  const base64 = `data:${mime};base64,${buffer.toString("base64")}`;
-  form.append("file", base64);
-  form.append("api_key", apiKey);
-  form.append("timestamp", timestamp);
-  form.append("folder", folder);
-  form.append("signature", signature);
-
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
-    method: "POST",
-    body: form,
-  });
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Cloudinary upload failed: ${err}`);
-  }
-  const data = await res.json();
-  return data.secure_url as string;
 }
 
 export async function POST(req: Request) {
@@ -66,6 +43,15 @@ export async function POST(req: Request) {
     if (!file) {
       return NextResponse.json({ error: "No file uploaded." }, { status: 400 });
     }
+
+    const resolvedFolder = resolveMediaFolder(formData.get("folder"));
+    if (!resolvedFolder) {
+      return NextResponse.json(
+        { error: "Invalid upload folder. Allowed: products, categories, banners, logos." },
+        { status: 400 }
+      );
+    }
+
     const safeExt = ALLOWED_TYPES[file.type];
     if (!safeExt) {
       return NextResponse.json(
@@ -73,29 +59,51 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (file.size > MAX_SIZE_BYTES) {
-      return NextResponse.json({ error: "Image must be under 5MB." }, { status: 400 });
+
+    if (file.size === 0) {
+      return NextResponse.json({ error: "Uploaded file is empty." }, { status: 400 });
+    }
+
+    if (file.size > resolvedFolder.config.maxSizeBytes) {
+      return NextResponse.json(
+        {
+          error: `${resolvedFolder.key.charAt(0).toUpperCase() + resolvedFolder.key.slice(1)} image must be under ${resolvedFolder.config.maxSizeMB}MB.`,
+        },
+        { status: 400 }
+      );
     }
 
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
     if (!hasValidMagicBytes(buffer, file.type)) {
-      return NextResponse.json(
-        { error: "Invalid image file content." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid image file content." }, { status: 400 });
     }
 
-    const hasCloudinary = Boolean(
-      process.env.CLOUDINARY_CLOUD_NAME &&
-        process.env.CLOUDINARY_API_KEY &&
-        process.env.CLOUDINARY_API_SECRET
-    );
+    const replacePublicIdRaw = formData.get("replacePublicId");
+    const replacePublicId =
+      typeof replacePublicIdRaw === "string" ? replacePublicIdRaw.trim() : "";
 
-    if (hasCloudinary) {
-      const url = await uploadToCloudinary(buffer, file.type);
-      return NextResponse.json({ url, storage: "cloudinary" }, { status: 201 });
+    if (isCloudinaryConfigured()) {
+      const uploaded = await uploadBufferToCloudinary(buffer, resolvedFolder.key);
+
+      if (replacePublicId && replacePublicId !== uploaded.publicId) {
+        await safeDeleteCloudinaryAsset(replacePublicId);
+      }
+
+      return NextResponse.json(
+        {
+          url: uploaded.url,
+          publicId: uploaded.publicId,
+          folder: uploaded.folder,
+          width: uploaded.width,
+          height: uploaded.height,
+          format: uploaded.format,
+          bytes: uploaded.bytes,
+          storage: "cloudinary",
+        },
+        { status: 201 }
+      );
     }
 
     if (process.env.VERCEL === "1") {
@@ -108,15 +116,59 @@ export async function POST(req: Request) {
       );
     }
 
-    // Local development fallback
+    // Local development fallback (folder-organized inside /public/uploads/<folder>)
     const filename = `ctd-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${safeExt}`;
-    const uploadDir = path.join(process.cwd(), "public", "uploads");
+    const uploadDir = path.join(process.cwd(), "public", "uploads", resolvedFolder.key);
     await mkdir(uploadDir, { recursive: true });
     await writeFile(path.join(uploadDir, filename), buffer);
 
-    return NextResponse.json({ url: `/uploads/${filename}`, storage: "local" }, { status: 201 });
+    return NextResponse.json(
+      {
+        url: `/uploads/${resolvedFolder.key}/${filename}`,
+        publicId: null,
+        folder: resolvedFolder.config.folder,
+        storage: "local",
+      },
+      { status: 201 }
+    );
   } catch (err) {
     console.error("[POST /api/admin/upload]", err);
     return NextResponse.json({ error: "Upload failed." }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    await requireAdmin();
+  } catch (e) {
+    const msg = (e as Error).message;
+    return NextResponse.json({ error: msg }, { status: msg === "FORBIDDEN" ? 403 : 401 });
+  }
+
+  try {
+    let publicId = "";
+    try {
+      const body = await req.json();
+      publicId = typeof body?.publicId === "string" ? body.publicId.trim() : "";
+    } catch {
+      const { searchParams } = new URL(req.url);
+      publicId = searchParams.get("publicId")?.trim() || "";
+    }
+
+    if (!publicId) {
+      return NextResponse.json({ error: "publicId is required." }, { status: 400 });
+    }
+    if (!isManagedPublicId(publicId)) {
+      return NextResponse.json(
+        { error: "Only managed coorg-to-door/ Cloudinary assets can be deleted." },
+        { status: 400 }
+      );
+    }
+
+    const res = await deleteFromCloudinary(publicId);
+    return NextResponse.json({ success: res.deleted, result: res.result });
+  } catch (err) {
+    console.error("[DELETE /api/admin/upload]", err);
+    return NextResponse.json({ error: "Failed to delete image." }, { status: 500 });
   }
 }

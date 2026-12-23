@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { calcDiscountPct, computeStockStatus } from "@/lib/utils";
 import { revalidateStorefront } from "@/lib/revalidate";
 import { isValidObjectId } from "@/lib/object-id";
+import { safeDeleteCloudinaryAsset } from "@/lib/cloudinary";
 
 function handleAuthError(e: unknown) {
   const msg = (e as Error).message;
@@ -44,7 +45,7 @@ export async function PATCH(
     if (!isValidObjectId(id)) return NextResponse.json({ error: "Product not found" }, { status: 404 });
     const existing = await prisma.product.findUnique({
       where: { id },
-      include: { category: { select: { slug: true } }, variants: true },
+      include: { category: { select: { slug: true } }, images: true, variants: true },
     });
     if (!existing) return NextResponse.json({ error: "Product not found" }, { status: 404 });
 
@@ -84,19 +85,43 @@ export async function PATCH(
       include: { category: true, images: { orderBy: { sortOrder: "asc" } }, variants: true },
     });
 
-    if (Array.isArray(body.imageUrls)) {
+    if (Array.isArray(body.images)) {
+      const nextImages = body.images
+        .filter((img: any) => typeof img?.url === "string" && img.url.trim())
+        .map((img: any, idx: number) => ({
+          productId: id,
+          url: String(img.url).trim(),
+          publicId: typeof img.publicId === "string" && img.publicId.trim() ? img.publicId.trim() : null,
+          altText: updated.name,
+          sortOrder: idx,
+        }));
+      const keptPublicIds = new Set(nextImages.map((img: { publicId: string | null }) => img.publicId).filter(Boolean));
+      const removedImages = existing.images.filter((img) => img.publicId && !keptPublicIds.has(img.publicId));
+
       await prisma.productImage.deleteMany({ where: { productId: id } });
-      const urls = body.imageUrls.filter((u: unknown) => typeof u === "string" && u.trim());
+      if (nextImages.length > 0) {
+        await prisma.productImage.createMany({ data: nextImages });
+      }
+      await Promise.all(removedImages.map((img) => safeDeleteCloudinaryAsset(img.publicId)));
+    } else if (Array.isArray(body.imageUrls)) {
+      const existingByUrl = new Map(existing.images.map((img) => [img.url, img.publicId]));
+      const urls = body.imageUrls.filter((u: unknown) => typeof u === "string" && u.trim()).map((u: string) => u.trim());
+      const nextPublicIds = new Set(urls.map((u: string) => existingByUrl.get(u)).filter(Boolean));
+      const removedImages = existing.images.filter((img) => img.publicId && !nextPublicIds.has(img.publicId));
+
+      await prisma.productImage.deleteMany({ where: { productId: id } });
       if (urls.length > 0) {
         await prisma.productImage.createMany({
           data: urls.map((url: string, idx: number) => ({
             productId: id,
-            url: url.trim(),
+            url,
+            publicId: existingByUrl.get(url) ?? null,
             altText: updated.name,
             sortOrder: idx,
           })),
         });
       }
+      await Promise.all(removedImages.map((img) => safeDeleteCloudinaryAsset(img.publicId)));
     }
 
     // Sync default variant so Product Detail, Cart, and Checkout ALWAYS reflect updated price/stock/weight
@@ -151,10 +176,11 @@ export async function DELETE(
   if (!isValidObjectId(id)) return NextResponse.json({ error: "Product not found" }, { status: 404 });
   const existing = await prisma.product.findUnique({
     where: { id },
-    include: { category: { select: { slug: true } } },
+    include: { category: { select: { slug: true } }, images: true },
   });
   if (!existing) return NextResponse.json({ error: "Product not found" }, { status: 404 });
   await prisma.product.delete({ where: { id } });
+  await Promise.all(existing.images.map((img) => safeDeleteCloudinaryAsset(img.publicId)));
   revalidateStorefront({
     productSlug: existing.slug,
     categorySlug: existing.category?.slug,

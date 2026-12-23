@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { formatINR, ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from "@/lib/utils";
 import { useStore } from "./StoreProvider";
+import { ImageUploader, type UploadedImage } from "./ImageUploader";
 
 type Tab =
   | "overview"
@@ -79,7 +80,7 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
     stockQty: "25",
     shortDesc: "",
     description: "",
-    imageUrl: "",
+    images: [] as UploadedImage[],
     isFeatured: false,
     isInDemand: true,
     isBestSeller: false,
@@ -94,6 +95,7 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
     slug: "",
     description: "",
     imageUrl: "",
+    imagePublicId: "",
     sortOrder: "11",
     isActive: true,
     updateSlugFromName: false,
@@ -120,6 +122,7 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
     ctaLabel: "SHOP NOW",
     ctaHref: "/products",
     imageUrl: "",
+    imagePublicId: "",
     placement: "HERO_CENTER",
     sortOrder: "1",
     isActive: true,
@@ -189,28 +192,17 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
     loadTab(tab);
   }, [tab, loadTab]);
 
-  const handleUploadImage = async (file: File, onUrl: (url: string) => void) => {
-    const fd = new FormData();
-    fd.append("file", file);
-    const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-    const data = await res.json();
-    if (res.ok) {
-      onUrl(data.url);
-      toast("Image uploaded");
-    } else {
-      toast(data.error || "Upload failed", "error");
-    }
-  };
-
   // ===================== PRODUCTS =====================
   const saveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanImages = pForm.images.filter((img) => img.url?.trim());
     const payload = {
       ...pForm,
       regularPrice: Number(pForm.regularPrice),
       salePrice: Number(pForm.salePrice),
       stockQty: Number(pForm.stockQty),
-      imageUrls: pForm.imageUrl ? [pForm.imageUrl] : [],
+      images: cleanImages,
+      imageUrls: cleanImages.map((img) => img.url),
     };
     const url = editingProductId ? `/api/admin/products/${editingProductId}` : "/api/admin/products";
     const method = editingProductId ? "PATCH" : "POST";
@@ -243,7 +235,10 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
       stockQty: String(p.stockQty),
       shortDesc: p.shortDesc || "",
       description: p.description || "",
-      imageUrl: p.images?.[0]?.url || "",
+      images: (p.images || []).map((img: any) => ({
+        url: img.url,
+        publicId: img.publicId ?? null,
+      })),
       isFeatured: Boolean(p.isFeatured),
       isInDemand: Boolean(p.isInDemand),
       isBestSeller: Boolean(p.isBestSeller),
@@ -271,6 +266,7 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
       slug: "",
       description: "",
       imageUrl: "",
+      imagePublicId: "",
       sortOrder: String(categories.length + 1),
       isActive: true,
       updateSlugFromName: false,
@@ -306,6 +302,7 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
       slug: c.slug,
       description: c.description || "",
       imageUrl: c.imageUrl || "",
+      imagePublicId: c.imagePublicId || "",
       sortOrder: String(c.sortOrder ?? 0),
       isActive: Boolean(c.isActive),
       updateSlugFromName: false,
@@ -388,6 +385,7 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
       ctaLabel: "SHOP NOW",
       ctaHref: "/products",
       imageUrl: "",
+      imagePublicId: "",
       placement: "HERO_CENTER",
       sortOrder: "1",
       isActive: true,
@@ -616,7 +614,7 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
                   stockQty: "25",
                   shortDesc: "",
                   description: "",
-                  imageUrl: "",
+                  images: [],
                   isFeatured: false,
                   isInDemand: true,
                   isBestSeller: false,
@@ -649,12 +647,47 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
                 <option value="PUBLISHED">Published</option>
                 <option value="DRAFT">Draft</option>
               </select>
-              <div className="flex gap-2 items-center">
-                <input placeholder="Image URL" value={pForm.imageUrl} onChange={(e) => setPForm({ ...pForm, imageUrl: e.target.value })} className="flex-1 h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
-                <label className="cursor-pointer px-3 h-10 rounded-xl border border-brand-line bg-white flex items-center gap-1 text-xs font-semibold hover:bg-brand-cream shrink-0">
-                  <Upload className="w-3.5 h-3.5" /> Upload
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && handleUploadImage(e.target.files[0], (url) => setPForm((p) => ({ ...p, imageUrl: url })))} />
-                </label>
+              <div className="md:col-span-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-brand-ink">Product Images</span>
+                  <span className="text-[10px] font-medium text-brand-muted">
+                    Folder: coorg-to-door/products • Max 5MB per image
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {pForm.images.map((img, idx) => (
+                    <ImageUploader
+                      key={`${idx}-${img.publicId || img.url}`}
+                      folder="products"
+                      label={idx === 0 ? "Primary Image" : `Gallery Image ${idx + 1}`}
+                      value={img}
+                      onNotify={toast}
+                      onChange={(next) => {
+                        setPForm((prev) => {
+                          const list = [...prev.images];
+                          if (!next) {
+                            list.splice(idx, 1);
+                          } else {
+                            list[idx] = next;
+                          }
+                          return { ...prev, images: list };
+                        });
+                      }}
+                    />
+                  ))}
+                  <ImageUploader
+                    folder="products"
+                    label={pForm.images.length === 0 ? "Upload Primary Image" : "Add Another Image"}
+                    value={null}
+                    onNotify={toast}
+                    deleteOnRemove={false}
+                    onChange={(next) => {
+                      if (next?.url) {
+                        setPForm((prev) => ({ ...prev, images: [...prev.images, next] }));
+                      }
+                    }}
+                  />
+                </div>
               </div>
               <input placeholder="Short description" value={pForm.shortDesc} onChange={(e) => setPForm({ ...pForm, shortDesc: e.target.value })} className="md:col-span-3 h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
               <textarea required rows={3} placeholder="Full description *" value={pForm.description} onChange={(e) => setPForm({ ...pForm, description: e.target.value })} className="md:col-span-3 p-3 rounded-xl border border-brand-line bg-white text-sm" />
@@ -736,12 +769,20 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
               <input required placeholder="Category Name *" value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} className="h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
               <input placeholder="Slug (auto if blank)" value={catForm.slug} onChange={(e) => setCatForm({ ...catForm, slug: e.target.value })} className="h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
               <input placeholder="Sort Order (e.g. 1)" type="number" value={catForm.sortOrder} onChange={(e) => setCatForm({ ...catForm, sortOrder: e.target.value })} className="h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
-              <div className="flex gap-2 items-center">
-                <input placeholder="Image URL" value={catForm.imageUrl} onChange={(e) => setCatForm({ ...catForm, imageUrl: e.target.value })} className="flex-1 h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
-                <label className="cursor-pointer px-3 h-10 rounded-xl border border-brand-line bg-white flex items-center gap-1 text-xs font-semibold hover:bg-brand-cream shrink-0">
-                  <Upload className="w-3.5 h-3.5" />
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && handleUploadImage(e.target.files[0], (url) => setCatForm((c) => ({ ...c, imageUrl: url })))} />
-                </label>
+              <div className="md:col-span-4">
+                <ImageUploader
+                  folder="categories"
+                  label="Category Image (coorg-to-door/categories)"
+                  value={catForm.imageUrl ? { url: catForm.imageUrl, publicId: catForm.imagePublicId || null } : null}
+                  onNotify={toast}
+                  onChange={(next) =>
+                    setCatForm((c) => ({
+                      ...c,
+                      imageUrl: next?.url || "",
+                      imagePublicId: next?.publicId || "",
+                    }))
+                  }
+                />
               </div>
               <input placeholder="Description" value={catForm.description} onChange={(e) => setCatForm({ ...catForm, description: e.target.value })} className="md:col-span-2 h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
               <div className="flex items-center gap-4 text-xs font-semibold">
@@ -1019,12 +1060,20 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <input required placeholder="Headline Title *" value={bannerForm.title} onChange={(e) => setBannerForm({ ...bannerForm, title: e.target.value })} className="h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
               <input placeholder="Eyebrow (e.g. 100% NATURAL)" value={bannerForm.eyebrow} onChange={(e) => setBannerForm({ ...bannerForm, eyebrow: e.target.value })} className="h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
-              <div className="flex gap-2 items-center">
-                <input placeholder="Image URL" value={bannerForm.imageUrl} onChange={(e) => setBannerForm({ ...bannerForm, imageUrl: e.target.value })} className="flex-1 h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
-                <label className="cursor-pointer px-3 h-10 rounded-xl border border-brand-line bg-white flex items-center gap-1 text-xs font-semibold hover:bg-brand-cream shrink-0">
-                  <Upload className="w-3.5 h-3.5" />
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && handleUploadImage(e.target.files[0], (url) => setBannerForm((b) => ({ ...b, imageUrl: url })))} />
-                </label>
+              <div className="md:col-span-3">
+                <ImageUploader
+                  folder="banners"
+                  label="Banner Image (coorg-to-door/banners)"
+                  value={bannerForm.imageUrl ? { url: bannerForm.imageUrl, publicId: bannerForm.imagePublicId || null } : null}
+                  onNotify={toast}
+                  onChange={(next) =>
+                    setBannerForm((b) => ({
+                      ...b,
+                      imageUrl: next?.url || "",
+                      imagePublicId: next?.publicId || "",
+                    }))
+                  }
+                />
               </div>
               <input placeholder="Subtitle" value={bannerForm.subtitle} onChange={(e) => setBannerForm({ ...bannerForm, subtitle: e.target.value })} className="h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
               <input placeholder="Badge Text (Right Card)" value={bannerForm.badgeText} onChange={(e) => setBannerForm({ ...bannerForm, badgeText: e.target.value })} className="h-10 px-3 rounded-xl border border-brand-line bg-white text-sm" />
@@ -1082,6 +1131,7 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
                         ctaLabel: b.ctaLabel || "SHOP NOW",
                         ctaHref: b.ctaHref || "/products",
                         imageUrl: b.imageUrl || "",
+                        imagePublicId: b.imagePublicId || "",
                         placement: b.placement,
                         sortOrder: String(b.sortOrder ?? 1),
                         isActive: Boolean(b.isActive),
@@ -1120,23 +1170,67 @@ export function AdminDashboardClient({ adminName }: { adminName: string }) {
               Save All Settings
             </button>
           </div>
+          <div className="rounded-xl bg-brand-warm border border-brand-line p-4 space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-brand-ink">
+              Website Logo (coorg-to-door/logos)
+            </h3>
+            <ImageUploader
+              folder="logos"
+              label="Storefront Logo"
+              value={(() => {
+                const logoUrl = settings.find((s) => s.key === "logo_url")?.value || "";
+                const logoPublicId = settings.find((s) => s.key === "logo_public_id")?.value || "";
+                return logoUrl ? { url: logoUrl, publicId: logoPublicId || null } : null;
+              })()}
+              onNotify={toast}
+              onChange={(next) => {
+                setSettings((prev) => {
+                  const upsert = (
+                    list: typeof prev,
+                    key: string,
+                    value: string,
+                    label: string
+                  ) => {
+                    const idx = list.findIndex((item) => item.key === key);
+                    if (idx >= 0) {
+                      const copy = [...list];
+                      copy[idx] = { ...copy[idx], value };
+                      return copy;
+                    }
+                    return [...list, { key, value, label, group: "general" }];
+                  };
+                  let updated = upsert(prev, "logo_url", next?.url || "", "Website Logo URL");
+                  updated = upsert(updated, "logo_public_id", next?.publicId || "", "Website Logo Public ID");
+                  return updated;
+                });
+              }}
+            />
+            <p className="text-[11px] text-brand-muted">
+              Click &ldquo;Save All Settings&rdquo; after uploading or removing your logo to publish it on the storefront.
+            </p>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {settings.map((s, idx) => (
-              <div key={s.key}>
-                <label className="block text-xs font-semibold text-brand-muted mb-1">
-                  {s.label || s.key} <span className="uppercase text-[10px] text-brand-gold-dark">({s.group})</span>
-                </label>
-                <input
-                  value={s.value}
-                  onChange={(e) => {
-                    const next = [...settings];
-                    next[idx] = { ...s, value: e.target.value };
-                    setSettings(next);
-                  }}
-                  className="w-full h-10 px-3 rounded-xl border border-brand-line text-sm"
-                />
-              </div>
-            ))}
+            {settings
+              .filter((s) => s.key !== "logo_url" && s.key !== "logo_public_id")
+              .map((s) => {
+                const idx = settings.findIndex((item) => item.key === s.key);
+                return (
+                  <div key={s.key}>
+                    <label className="block text-xs font-semibold text-brand-muted mb-1">
+                      {s.label || s.key} <span className="uppercase text-[10px] text-brand-gold-dark">({s.group})</span>
+                    </label>
+                    <input
+                      value={s.value}
+                      onChange={(e) => {
+                        const next = [...settings];
+                        next[idx] = { ...s, value: e.target.value };
+                        setSettings(next);
+                      }}
+                      className="w-full h-10 px-3 rounded-xl border border-brand-line text-sm"
+                    />
+                  </div>
+                );
+              })}
           </div>
         </div>
       )}

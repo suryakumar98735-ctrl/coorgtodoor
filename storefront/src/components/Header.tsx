@@ -22,6 +22,7 @@ import { formatINR } from "@/lib/utils";
 
 interface HeaderProps {
   announcementText: string;
+  logoUrl?: string | null;
 }
 
 const CITIES = [
@@ -35,7 +36,7 @@ const CITIES = [
   { city: "New Delhi", state: "Delhi", pincode: "110001" },
 ];
 
-export function Header({ announcementText }: HeaderProps) {
+export function Header({ announcementText, logoUrl }: HeaderProps) {
   const router = useRouter();
   const { user, cart, wishlistIds, deliveryCity, setDeliveryCity, logout } = useStore();
   const [query, setQuery] = useState("");
@@ -134,7 +135,7 @@ export function Header({ announcementText }: HeaderProps) {
               >
                 {showMobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
               </button>
-              <BrandLogo />
+              <BrandLogo logoUrl={logoUrl} />
 
               {/* Delivery Location Selector */}
               <button

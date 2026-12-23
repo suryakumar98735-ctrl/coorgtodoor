@@ -58,16 +58,17 @@ model PasswordResetToken {
 }
 
 model Category {
-  id          String    @id @default(cuid())
-  name        String
-  slug        String    @unique
-  description String?
-  imageUrl    String?
-  sortOrder   Int       @default(0)
-  isActive    Boolean   @default(true)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  products    Product[]
+  id            String    @id @default(cuid())
+  name          String
+  slug          String    @unique
+  description   String?
+  imageUrl      String?
+  imagePublicId String?
+  sortOrder     Int       @default(0)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  products      Product[]
 }
 
 model Product {
@@ -121,6 +122,7 @@ model ProductImage {
   productId String
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   url       String
+  publicId  String?
   altText   String?
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
@@ -320,20 +322,21 @@ model DeliveryLocation {
 }
 
 model Banner {
-  id        String   @id @default(cuid())
-  title     String
-  subtitle  String?
-  eyebrow   String?
-  badgeText String?
-  ctaLabel  String   @default("SHOP NOW")
-  ctaHref   String   @default("/products")
-  imageUrl  String?
-  placement String   @default("HERO_CENTER") // HERO_LEFT | HERO_CENTER | HERO_RIGHT | PROMO
-  theme     String   @default("DARK") // DARK | LIGHT | GOLD
-  sortOrder Int      @default(0)
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String   @id @default(cuid())
+  title         String
+  subtitle      String?
+  eyebrow       String?
+  badgeText     String?
+  ctaLabel      String   @default("SHOP NOW")
+  ctaHref       String   @default("/products")
+  imageUrl      String?
+  imagePublicId String?
+  placement     String   @default("HERO_CENTER") // HERO_LEFT | HERO_CENTER | HERO_RIGHT | PROMO
+  theme         String   @default("DARK") // DARK | LIGHT | GOLD
+  sortOrder     Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }
 
 model SiteSetting {

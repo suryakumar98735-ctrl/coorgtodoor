@@ -102,6 +102,14 @@ export const productSchema = z.object({
   isNewArrival: z.boolean().default(false),
   status: z.enum(["PUBLISHED", "DRAFT"]).default("PUBLISHED"),
   imageUrls: z.array(z.string().trim().min(1)).optional(),
+  images: z
+    .array(
+      z.object({
+        url: z.string().trim().min(1),
+        publicId: z.string().trim().optional().nullable(),
+      })
+    )
+    .optional(),
   seoTitle: z.string().trim().max(150).optional().or(z.literal("")),
   seoDescription: z.string().trim().max(300).optional().or(z.literal("")),
 });

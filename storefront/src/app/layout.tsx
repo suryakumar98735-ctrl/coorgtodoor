@@ -66,7 +66,10 @@ export default async function RootLayout({
       </head>
       <body className="font-sans antialiased bg-white text-brand-ink min-h-screen flex flex-col">
         <StoreProvider>
-          <Header announcementText={settings.announcement_text || ""} />
+          <Header
+            announcementText={settings.announcement_text || ""}
+            logoUrl={settings.logo_url || null}
+          />
           <main className="flex-1">{children}</main>
           <Footer settings={settings} categories={categories} />
         </StoreProvider>

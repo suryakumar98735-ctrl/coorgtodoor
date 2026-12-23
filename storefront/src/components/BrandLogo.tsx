@@ -3,9 +3,24 @@ import Link from "next/link";
 interface BrandLogoProps {
   dark?: boolean;
   compact?: boolean;
+  logoUrl?: string | null;
 }
 
-export function BrandLogo({ dark = false, compact = false }: BrandLogoProps) {
+export function BrandLogo({ dark = false, compact = false, logoUrl }: BrandLogoProps) {
+  if (logoUrl && logoUrl.trim()) {
+    return (
+      <Link href="/" className="inline-flex items-center shrink-0 select-none">
+        <img
+          src={logoUrl}
+          alt="Coorg To Door"
+          className={`${compact ? "h-8" : "h-11"} w-auto max-w-[180px] object-contain ${
+            dark ? "brightness-110" : ""
+          }`}
+        />
+      </Link>
+    );
+  }
+
   return (
     <Link href="/" className="inline-flex flex-col items-start leading-none group select-none shrink-0">
       <div className="relative flex items-start">

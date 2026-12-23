@@ -86,7 +86,7 @@ export function Footer({ settings, categories }: FooterProps) {
       {/* Main Columns */}
       <div className="max-w-[1320px] mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
         <div>
-          <BrandLogo dark />
+          <BrandLogo dark logoUrl={settings.logo_url} />
           <p className="text-sm text-stone-400 mt-4 leading-relaxed">
             Handpicked wild coffee, forest honey, bold spices, herbs, and natural superfoods sourced
             responsibly from the misty Western Ghats of Coorg (Kodagu), Karnataka.

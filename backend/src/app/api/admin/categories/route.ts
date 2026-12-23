@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { slugify } from "@/lib/utils";
 import { revalidateStorefront } from "@/lib/revalidate";
 import { isValidObjectId } from "@/lib/object-id";
+import { safeDeleteCloudinaryAsset } from "@/lib/cloudinary";
 
 function handleAuthError(e: unknown) {
   const msg = (e as Error).message;
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
         slug,
         description: body.description?.trim() || null,
         imageUrl: body.imageUrl?.trim() || null,
+        imagePublicId: body.imagePublicId?.trim() || null,
         sortOrder: Number.isFinite(Number(body.sortOrder)) ? Number(body.sortOrder) : 99,
         isActive: body.isActive !== false,
       },
@@ -104,13 +106,23 @@ export async function PATCH(req: Request) {
       }
     }
 
+    const nextImageUrl =
+      body.imageUrl !== undefined ? body.imageUrl?.trim() || null : existing.imageUrl;
+    const nextImagePublicId =
+      body.imagePublicId !== undefined
+        ? body.imagePublicId?.trim() || null
+        : nextImageUrl === existing.imageUrl
+        ? existing.imagePublicId
+        : null;
+
     const category = await prisma.category.update({
       where: { id: body.id },
       data: {
         name: nextName,
         slug: nextSlug,
         description: body.description !== undefined ? body.description?.trim() || null : existing.description,
-        imageUrl: body.imageUrl !== undefined ? body.imageUrl?.trim() || null : existing.imageUrl,
+        imageUrl: nextImageUrl,
+        imagePublicId: nextImagePublicId,
         sortOrder:
           body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))
             ? Number(body.sortOrder)
@@ -119,6 +131,10 @@ export async function PATCH(req: Request) {
       },
       include: { _count: { select: { products: true } } },
     });
+
+    if (existing.imagePublicId && existing.imagePublicId !== nextImagePublicId) {
+      await safeDeleteCloudinaryAsset(existing.imagePublicId);
+    }
 
     revalidateStorefront({ categorySlug: existing.slug });
     if (nextSlug !== existing.slug) {
@@ -195,6 +211,7 @@ export async function DELETE(req: Request) {
         }),
         prisma.category.delete({ where: { id } }),
       ]);
+      await safeDeleteCloudinaryAsset(category.imagePublicId);
 
       revalidateStorefront({ categorySlug: category.slug });
       revalidateStorefront({ categorySlug: target.slug });
@@ -206,6 +223,7 @@ export async function DELETE(req: Request) {
     }
 
     await prisma.category.delete({ where: { id } });
+    await safeDeleteCloudinaryAsset(category.imagePublicId);
     revalidateStorefront({ categorySlug: category.slug });
     return NextResponse.json({ success: true, reassignedCount: 0 });
   } catch (err) {
