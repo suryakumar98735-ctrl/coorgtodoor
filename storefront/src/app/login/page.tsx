@@ -104,11 +104,11 @@ export default function LoginPage() {
           </Link>
         </p>
 
-        <div className="mt-6 pt-5 border-t border-brand-line text-[11px] text-brand-muted space-y-1 bg-brand-warm p-3 rounded-xl">
+        <!--div className="mt-6 pt-5 border-t border-brand-line text-[11px] text-brand-muted space-y-1 bg-brand-warm p-3 rounded-xl">
           <p className="font-bold text-brand-ink">Demo Test Accounts (Local Dev):</p>
           <p>Customer: <code>customer@coorgtodoor.in</code> / <code>Customer@2026</code></p>
           <p>Admin: <code>admin@coorgtodoor.in</code> / <code>Admin@Coorg2026</code></p>
-        </div>
+        </div-->
       </div>
     </div>
   );
